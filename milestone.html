@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kapeccino's Adventure — Milestone Card</title>
+  <style>
+    :root {
+      --cream: #FBF5EC;
+      --cream-card: #FFFDF9;
+      --espresso: #3B2314;
+      --espresso-soft: #6E4E37;
+      --caramel: #C67D3B;
+      --caramel-dark: #9E5E24;
+      --border: #E6D5BE;
+      --earned-bg: #3B2314;
+      --earned-text: #FBF5EC;
+      --slot-bg: #F3E7D6;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--cream);
+      color: var(--espresso);
+      padding: 20px 14px 36px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 440px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--cream-card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(59, 35, 20, 0.08);
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--caramel);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--espresso);
+      margin-bottom: 4px;
+    }
+
+    .customer-meta {
+      font-size: 13px;
+      color: var(--espresso-soft);
+      margin-bottom: 16px;
+    }
+
+    .summary-box {
+      background: var(--slot-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .stamp-count {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--espresso);
+    }
+
+    .next-reward {
+      font-size: 12px;
+      color: var(--caramel-dark);
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .grid-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--espresso-soft);
+      margin-bottom: 10px;
+    }
+
+    .slots {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .slot {
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--slot-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--espresso-soft);
+    }
+
+    .slot.earned {
+      background: var(--earned-bg);
+      border-color: var(--earned-bg);
+      color: var(--earned-text);
+    }
+
+    .slot.milestone {
+      border-color: var(--caramel);
+      box-shadow: inset 0 0 0 1px var(--caramel);
+    }
+
+    .slot .tag {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-top: 2px;
+      opacity: 0.85;
+    }
+
+    .milestones {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .milestone-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      font-size: 13px;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .milestone-item:last-child {
+      border-bottom: none;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .unlocked {
+      background: #E8F3EA;
+      color: #215E32;
+    }
+
+    .locked {
+      background: var(--slot-bg);
+      color: var(--espresso-soft);
+    }
+
+    .footer-note {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--espresso-soft);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="badge">Read-Only Milestone Pass</div>
+      <h1 id="customerName">Loading Card...</h1>
+      <div class="customer-meta" id="customerIdLine">ID: —</div>
+
+      <div class="summary-box">
+        <div>
+          <div class="stamp-count" id="stampSummary">0 / 20 Stamps</div>
+          <div style="font-size: 12px; color: var(--espresso-soft);">Kapeccino's Adventure</div>
+        </div>
+        <div class="next-reward" id="nextMilestoneText">Checking milestones...</div>
+      </div>
+
+      <div class="grid-title">20-Stamp Adventure Grid</div>
+      <div class="slots" id="slotsGrid"></div>
+
+      <div class="milestones">
+        <div class="grid-title">Milestone Rewards</div>
+        <div id="milestonesList"></div>
+      </div>
+
+      <div class="footer-note" id="footerNote">
+        View-only customer pass • Stamps and rewards are managed at the counter.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_REST_URL = "https://jkctezlaiqcwaasjrxcb.supabase.co/rest/v1";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mg6eW5bU3F-hQAR9Y2hNUA_9gkwu8Ix";
+
+    const SAMPLE_CUSTOMERS = {
+      "CUST-101": { name: "Maya Santos", stamps: 7 },
+      "CUST-102": { name: "Liam Reyes", stamps: 12 },
+      "CUST-103": { name: "Chloe Tan", stamps: 20 }
+    };
+
+    const MILESTONES = [
+      { at: 5, label: "Free Pastry Add-On" },
+      { at: 10, label: "Signature Latte Upgrade" },
+      { at: 15, label: "Caramel Cold Brew Treat" },
+      { at: 20, label: "Grand Adventure Drink + Merch" }
+    ];
+
+    function renderCard(customerId, record, sourceLabel) {
+      const stamps = Math.max(0, Math.min(20, Number(record.stamps) || 0));
+
+      document.getElementById("customerName").textContent = record.name;
+      document.getElementById("customerIdLine").textContent = `Member ID: ${customerId}`;
+      document.getElementById("stampSummary").textContent = `${stamps} / 20 Stamps`;
+
+      const nextMilestone = MILESTONES.find((m) => stamps < m.at);
+      document.getElementById("nextMilestoneText").textContent = nextMilestone
+        ? `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`
+        : "All 20 stamps reached!";
+
+      const slotsGrid = document.getElementById("slotsGrid");
+      slotsGrid.innerHTML = "";
+      for (let i = 1; i <= 20; i++) {
+        const slot = document.createElement("div");
+        const isMilestone = i % 5 === 0;
+        const isEarned = i <= stamps;
+
+        slot.className =
+          "slot" + (isEarned ? " earned" : "") + (isMilestone ? " milestone" : "");
+        slot.innerHTML = isMilestone
+          ? `<span>${i}</span><span class="tag">Reward</span>`
+          : `<span>${i}</span>`;
+        slotsGrid.appendChild(slot);
+      }
+
+      const milestonesList = document.getElementById("milestonesList");
+      milestonesList.innerHTML = "";
+      MILESTONES.forEach((m) => {
+        const unlocked = stamps >= m.at;
+        const row = document.createElement("div");
+        row.className = "milestone-item";
+        row.innerHTML = `
+          <span><strong>${m.at} stamps:</strong> ${m.label}</span>
+          <span class="status-pill ${unlocked ? "unlocked" : "locked"}">
+            ${unlocked ? "Unlocked" : `${m.at - stamps} left`}
+          </span>
+        `;
+        milestonesList.appendChild(row);
+      });
+
+      document.getElementById("footerNote").textContent =
+        `View-only customer pass (${sourceLabel}) • Stamps and rewards are managed at the counter.`;
+    }
+
+    async function loadCustomer() {
+      const params = new URLSearchParams(window.location.search);
+      const rawId = (params.get("id") || "CUST-101").trim().toUpperCase();
+      const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(rawId)}&select=id,name,stamps`;
+
+      try {
+        const response = await fetch(endpoint, {
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const rows = await response.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          renderCard(rawId, rows[0], "Live Supabase");
+          return;
+        }
+
+        const fallback = SAMPLE_CUSTOMERS[rawId] || { name: `Guest (${rawId})`, stamps: 0 };
+        renderCard(rawId, fallback, "Not in table yet");
+      } catch (err) {
+        const fallback = SAMPLE_CUSTOMERS[rawId] || { name: `Guest (${rawId})`, stamps: 4 };
+        renderCard(rawId, fallback, "Sample fallback");
+      }
+    }
+
+    loadCustomer();
+  </script>
+</body>
+</html>
