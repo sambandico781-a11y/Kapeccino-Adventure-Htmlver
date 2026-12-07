@@ -16,9 +16,11 @@
       --earned-bg: #3B2314;
       --earned-text: #FBF5EC;
       --slot-bg: #F3E7D6;
+      --claimed-bg: #E8F3EA;
+      --claimed-text: #215E32;
     }
 
-    * {
+    *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -170,9 +172,14 @@
       border-radius: 999px;
     }
 
+    .claimed {
+      background: var(--claimed-bg);
+      color: var(--claimed-text);
+    }
+
     .unlocked {
-      background: #E8F3EA;
-      color: #215E32;
+      background: #FDF1E2;
+      color: var(--caramel-dark);
     }
 
     .locked {
@@ -234,14 +241,25 @@
       { at: 20, label: "Grand Adventure Drink + Merch" }
     ];
 
-    function renderCard(customerId, record, sourceLabel) {
+    function parseClaimedSlots(rawClaimed) {
+      if (!rawClaimed) return new Set();
+      return new Set(
+        rawClaimed
+          .split(",")
+          .map((n) => Number(n.trim()))
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20)
+      );
+    }
+
+    function renderCard(customerId, record, sourceLabel, claimedSlots) {
       const stamps = Math.max(0, Math.min(20, Number(record.stamps) || 0));
 
       document.getElementById("customerName").textContent = record.name;
       document.getElementById("customerIdLine").textContent = `Member ID: ${customerId}`;
       document.getElementById("stampSummary").textContent = `${stamps} / 20 Stamps`;
 
-      const nextMilestone = MILESTONES.find((m) => stamps < m.at);
+      const nextMilestone = MILESTONES.find((m) => stamps < m.at && !claimedSlots.has(m.at))
+        || MILESTONES.find((m) => stamps < m.at);
       document.getElementById("nextMilestoneText").textContent = nextMilestone
         ? `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`
         : "All 20 stamps reached!";
@@ -264,14 +282,16 @@
       const milestonesList = document.getElementById("milestonesList");
       milestonesList.innerHTML = "";
       MILESTONES.forEach((m) => {
+        const isClaimed = claimedSlots.has(m.at);
         const unlocked = stamps >= m.at;
+        const pillClass = isClaimed ? "claimed" : (unlocked ? "unlocked" : "locked");
+        const pillText = isClaimed ? "Claimed" : (unlocked ? "Unlocked" : `${m.at - stamps} left`);
+
         const row = document.createElement("div");
         row.className = "milestone-item";
         row.innerHTML = `
           <span><strong>${m.at} stamps:</strong> ${m.label}</span>
-          <span class="status-pill ${unlocked ? "unlocked" : "locked"}">
-            ${unlocked ? "Unlocked" : `${m.at - stamps} left`}
-          </span>
+          <span class="status-pill ${pillClass}">${pillText}</span>
         `;
         milestonesList.appendChild(row);
       });
@@ -283,6 +303,7 @@
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "CUST-101").trim().toUpperCase();
+      const claimedSlots = parseClaimedSlots(params.get("claimed"));
       const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(rawId)}&select=id,name,stamps`;
 
       try {
@@ -299,15 +320,15 @@
 
         const rows = await response.json();
         if (Array.isArray(rows) && rows.length > 0) {
-          renderCard(rawId, rows[0], "Live Supabase");
+          renderCard(rawId, rows[0], "Live Supabase", claimedSlots);
           return;
         }
 
         const fallback = SAMPLE_CUSTOMERS[rawId] || { name: `Guest (${rawId})`, stamps: 0 };
-        renderCard(rawId, fallback, "Not in table yet");
+        renderCard(rawId, fallback, "Not in table yet", claimedSlots);
       } catch (err) {
-        const fallback = SAMPLE_CUSTOMERS[rawId] || { name: `Guest (${rawId})`, stamps: 4 };
-        renderCard(rawId, fallback, "Sample fallback");
+        const fallback = SAMPLE_CUSTOMERS[rawId] || { name: `Guest (${rawId})`, stamps: 0 };
+        renderCard(rawId, fallback, "Sample fallback", claimedSlots);
       }
     }
 
