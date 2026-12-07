@@ -302,7 +302,7 @@
 
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
-      const rawId = (params.get("id") || "CUST-101").trim().toUpperCase();
+      const rawId = (params.get("id") || "maya").trim();
       const claimedSlots = parseClaimedSlots(params.get("claimed"));
       const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(rawId)}&select=id,name,stamps`;
 
