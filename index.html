@@ -364,7 +364,7 @@
 
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
-      const rawId = (params.get("id") || "CUST-101").trim();
+      const rawId = (params.get("id") || "maya").trim();
       const rawStampsParam = params.get("stamps");
       const hasStampsParam = rawStampsParam !== null && rawStampsParam.trim() !== "" && !Number.isNaN(Number(rawStampsParam));
       const urlStamps = hasStampsParam ? Math.max(0, Math.min(20, Number(rawStampsParam))) : null;
@@ -410,7 +410,8 @@
         sourceLabel = "Sample fallback";
       }
 
-      if (urlStamps !== null) {
+      // Only apply URL stamps when live Supabase data is not returned
+      if (sourceLabel !== "Live Supabase" && urlStamps !== null) {
         record = { ...record, stamps: urlStamps };
       }
 
