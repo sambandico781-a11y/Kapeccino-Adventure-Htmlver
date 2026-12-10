@@ -307,4 +307,134 @@
       const nextMilestone = MILESTONES.find((m) => stamps >= m.at && !claimedSlots.has(m.at))
         || MILESTONES.find((m) => stamps < m.at && !claimedSlots.has(m.at));
       document.getElementById("nextMilestoneText").textContent = nextMilestone
-        ? (stamps >=
+        ? (stamps >= nextMilestone.at
+            ? `Ready to claim: ${nextMilestone.label}`
+            : `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`)
+        : "All milestones claimed!";
+
+      const slotsGrid = document.getElementById("slotsGrid");
+      slotsGrid.innerHTML = "";
+      for (let i = 1; i <= 20; i++) {
+        const slot = document.createElement("div");
+        const isMilestone = i % 5 === 0;
+        const isEarned = i <= stamps;
+
+        slot.className =
+          "slot" + (isEarned ? " earned" : "") + (isMilestone ? " milestone" : "");
+        slot.innerHTML = isMilestone
+          ? `<span>${i}</span><span class="tag">Reward</span>`
+          : `<span>${i}</span>`;
+        slotsGrid.appendChild(slot);
+      }
+
+      const milestonesList = document.getElementById("milestonesList");
+      milestonesList.innerHTML = "";
+      MILESTONES.forEach((m) => {
+        const isClaimed = claimedSlots.has(m.at);
+        const unlocked = stamps >= m.at;
+        const pillClass = isClaimed ? "claimed" : (unlocked ? "unlocked" : "locked");
+        const pillText = isClaimed ? "Claimed" : (unlocked ? "Unlocked" : `${m.at - stamps} left`);
+
+        const row = document.createElement("div");
+        row.className = "milestone-item" + (unlocked ? " claimable" : "");
+        row.innerHTML = `
+          <span><strong>${m.at} stamps:</strong> ${m.label}</span>
+          <span class="status-pill ${pillClass}">${pillText}</span>
+        `;
+
+        if (unlocked) {
+          row.title = isClaimed ? "Click to unclaim in this preview" : "Click to mark as Claimed in this preview";
+          row.addEventListener("click", () => {
+            if (claimedSlots.has(m.at)) {
+              claimedSlots.delete(m.at);
+            } else {
+              claimedSlots.add(m.at);
+            }
+            saveClaimed(customerId, claimedSlots);
+            renderCard(customerId, record, sourceLabel, claimedSlots);
+          });
+        }
+
+        milestonesList.appendChild(row);
+      });
+
+      document.getElementById("footerNote").textContent =
+        `View-only customer pass (${sourceLabel}) • Stamps and rewards are managed at the counter.`;
+    }
+
+    async function loadCustomer() {
+      const params = new URLSearchParams(window.location.search);
+      const rawId = (params.get("id") || "CUST-101").trim();
+      const rawStampsParam = params.get("stamps");
+      const hasStampsParam = rawStampsParam !== null && rawStampsParam.trim() !== "" && !Number.isNaN(Number(rawStampsParam));
+      const urlStamps = hasStampsParam ? Math.max(0, Math.min(20, Number(rawStampsParam))) : null;
+
+      const urlClaimed = parseClaimedSlots(params.get("claimed") || params.get("claimed_slots"));
+      const savedClaimed = loadSavedClaimed(rawId);
+
+      const sampleKey = Object.keys(SAMPLE_CUSTOMERS).find(
+        (k) => k.toLowerCase() === rawId.toLowerCase()
+      );
+      const defaultRecord = sampleKey
+        ? SAMPLE_CUSTOMERS[sampleKey]
+        : { name: `Customer (${rawId})`, stamps: 0, claimed: [] };
+
+      const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(rawId)}&select=id,name,stamps&_t=${Date.now()}`;
+
+      let record = defaultRecord;
+      let sourceLabel = "Sample fallback";
+      let recordClaimed = parseClaimedSlots(defaultRecord.claimed);
+
+      try {
+        const response = await fetch(endpoint, {
+          cache: "no-store",
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const rows = await response.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          record = rows[0];
+          sourceLabel = "Live Supabase";
+          recordClaimed = parseClaimedSlots(record.claimed_slots ?? record.claimed);
+        } else {
+          sourceLabel = "Not in table yet";
+        }
+      } catch (err) {
+        sourceLabel = "Sample fallback";
+      }
+
+      if (urlStamps !== null) {
+        record = { ...record, stamps: urlStamps };
+      }
+
+      if (urlClaimed.size > 0) {
+        saveClaimed(rawId, urlClaimed);
+      }
+
+      const mergedClaimed = new Set([...urlClaimed, ...savedClaimed, ...recordClaimed]);
+      renderCard(rawId, record, sourceLabel, mergedClaimed);
+    }
+
+    loadCustomer();
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        loadCustomer();
+      }
+    });
+
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadCustomer();
+      }
+    }, 5000);
+  </script>
+</body>
+</html>
