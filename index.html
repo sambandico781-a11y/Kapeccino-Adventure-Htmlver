@@ -365,7 +365,11 @@
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
-      const queryClaimed = parseClaimedSlots(params.get("claimed") || params.get("claimed_slots"));
+      const rawStampsParam = params.get("stamps");
+      const hasStampsParam = rawStampsParam !== null && rawStampsParam.trim() !== "" && !Number.isNaN(Number(rawStampsParam));
+      const urlStamps = hasStampsParam ? Math.max(0, Math.min(20, Number(rawStampsParam))) : null;
+
+      const urlClaimed = parseClaimedSlots(params.get("claimed") || params.get("claimed_slots"));
       const savedClaimed = loadSavedClaimed(rawId);
       const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(rawId)}&select=id,name,stamps`;
 
@@ -401,10 +405,16 @@
         recordClaimed = parseClaimedSlots(record.claimed_slots ?? record.claimed);
       }
 
-      // Query string takes precedence if explicitly provided; otherwise combine saved + record claimed slots
-      const hasExplicitQueryClaimed = params.has("claimed") || params.has("claimed_slots");
-      const mergedClaimed = hasExplicitQueryClaimed
-        ? queryClaimed
+      if (urlStamps !== null) {
+        record = { ...record, stamps: urlStamps };
+      }
+
+      if (urlClaimed.size > 0) {
+        saveClaimed(rawId, urlClaimed);
+      }
+
+      const mergedClaimed = urlClaimed.size > 0
+        ? urlClaimed
         : new Set([...savedClaimed, ...recordClaimed]);
 
       renderCard(rawId, record, sourceLabel, mergedClaimed);
