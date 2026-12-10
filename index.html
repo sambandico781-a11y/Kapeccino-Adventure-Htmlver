@@ -221,12 +221,6 @@
     const SUPABASE_REST_URL = "https://jkctezlaiqcwaasjrxcb.supabase.co/rest/v1";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mg6eW5bU3F-hQAR9Y2hNUA_9gkwu8Ix";
 
-    const SAMPLE_CUSTOMERS = {
-      "CUST-101": { name: "Maya Santos", stamps: 7 },
-      "CUST-102": { name: "Liam Reyes", stamps: 12 },
-      "CUST-103": { name: "Chloe Tan", stamps: 20 }
-    };
-
     const MILESTONES = [
       { at: 5, label: "Free Pastry Add-On" },
       { at: 10, label: "Signature Latte Upgrade" },
@@ -285,28 +279,13 @@
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
-      const rawStampsParam = params.get("stamps");
-      const hasStampsParam =
-        rawStampsParam !== null &&
-        rawStampsParam.trim() !== "" &&
-        !Number.isNaN(Number(rawStampsParam));
-      const urlStamps = hasStampsParam
-        ? Math.max(0, Math.min(20, Number(rawStampsParam)))
-        : null;
-
-      const sampleKey = Object.keys(SAMPLE_CUSTOMERS).find(
-        (k) => k.toLowerCase() === rawId.toLowerCase()
-      );
-      const defaultRecord = sampleKey
-        ? SAMPLE_CUSTOMERS[sampleKey]
-        : { name: `Customer (${rawId})`, stamps: 0 };
 
       const endpoint = `${SUPABASE_REST_URL}/customers?id=ilike.${encodeURIComponent(
         rawId
       )}&select=id,name,stamps&_t=${Date.now()}`;
 
-      let record = defaultRecord;
-      let sourceLabel = "Sample fallback";
+      let record = { name: `Customer (${rawId})`, stamps: 0 };
+      let sourceLabel = "Fallback";
 
       try {
         const response = await fetch(endpoint, {
@@ -317,23 +296,22 @@
           }
         });
 
+        const bodyText = await response.text();
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const rows = await response.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          record = rows[0];
-          sourceLabel = "Live Supabase";
+          console.error("Supabase HTTP error:", response.status, bodyText);
+          sourceLabel = `HTTP ${response.status}`;
         } else {
-          sourceLabel = "Not in table yet";
+          const rows = JSON.parse(bodyText);
+          if (Array.isArray(rows) && rows.length > 0) {
+            record = rows[0];
+            sourceLabel = "Live Supabase";
+          } else {
+            sourceLabel = "Not in table yet";
+          }
         }
       } catch (err) {
-        sourceLabel = "Sample fallback";
-      }
-
-      if (sourceLabel !== "Live Supabase" && urlStamps !== null) {
-        record = { ...record, stamps: urlStamps };
+        console.error("Supabase fetch failed:", err);
+        sourceLabel = "Fetch error";
       }
 
       renderCard(rawId, record, sourceLabel);
