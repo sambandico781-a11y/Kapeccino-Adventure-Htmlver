@@ -16,8 +16,6 @@
       --earned-bg: #3B2314;
       --earned-text: #FBF5EC;
       --slot-bg: #F3E7D6;
-      --claimed-bg: #E8F3EA;
-      --claimed-text: #215E32;
     }
 
     *, *::before, *::after {
@@ -161,10 +159,6 @@
       border-bottom: 1px dashed var(--border);
     }
 
-    .milestone-item.claimable {
-      cursor: pointer;
-    }
-
     .milestone-item:last-child {
       border-bottom: none;
     }
@@ -174,11 +168,6 @@
       font-weight: 700;
       padding: 3px 8px;
       border-radius: 999px;
-    }
-
-    .claimed {
-      background: var(--claimed-bg);
-      color: var(--claimed-text);
     }
 
     .unlocked {
@@ -233,9 +222,9 @@
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mg6eW5bU3F-hQAR9Y2hNUA_9gkwu8Ix";
 
     const SAMPLE_CUSTOMERS = {
-      "CUST-101": { name: "Maya Santos", stamps: 7, claimed: [] },
-      "CUST-102": { name: "Liam Reyes", stamps: 12, claimed: [5] },
-      "CUST-103": { name: "Chloe Tan", stamps: 20, claimed: [5, 10] }
+      "CUST-101": { name: "Maya Santos", stamps: 7 },
+      "CUST-102": { name: "Liam Reyes", stamps: 12 },
+      "CUST-103": { name: "Chloe Tan", stamps: 20 }
     };
 
     const MILESTONES = [
@@ -245,72 +234,17 @@
       { at: 20, label: "Grand Adventure Drink + Merch" }
     ];
 
-    function parseClaimedSlots(rawClaimed) {
-      if (!rawClaimed) return new Set();
-
-      if (Array.isArray(rawClaimed)) {
-        return new Set(
-          rawClaimed
-            .map((n) => Number(n))
-            .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20)
-        );
-      }
-
-      const text = String(rawClaimed).trim();
-      if (!text) return new Set();
-
-      if (text.startsWith("[")) {
-        try {
-          const parsed = JSON.parse(text);
-          return parseClaimedSlots(parsed);
-        } catch {
-          return new Set();
-        }
-      }
-
-      return new Set(
-        text
-          .split(",")
-          .map((n) => Number(n.trim()))
-          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20)
-      );
-    }
-
-    function getStorageKey(customerId) {
-      return `kapeccino_claimed_${customerId.toLowerCase()}`;
-    }
-
-    function loadSavedClaimed(customerId) {
-      try {
-        const raw = localStorage.getItem(getStorageKey(customerId));
-        return parseClaimedSlots(raw);
-      } catch {
-        return new Set();
-      }
-    }
-
-    function saveClaimed(customerId, claimedSet) {
-      try {
-        localStorage.setItem(getStorageKey(customerId), JSON.stringify([...claimedSet]));
-      } catch {
-        // Ignore storage errors in restricted browser contexts
-      }
-    }
-
-    function renderCard(customerId, record, sourceLabel, claimedSlots) {
+    function renderCard(customerId, record, sourceLabel) {
       const stamps = Math.max(0, Math.min(20, Number(record.stamps) || 0));
 
       document.getElementById("customerName").textContent = record.name;
       document.getElementById("customerIdLine").textContent = `Member ID: ${customerId}`;
       document.getElementById("stampSummary").textContent = `${stamps} / 20 Stamps`;
 
-      const nextMilestone = MILESTONES.find((m) => stamps >= m.at && !claimedSlots.has(m.at))
-        || MILESTONES.find((m) => stamps < m.at && !claimedSlots.has(m.at));
+      const nextMilestone = MILESTONES.find((m) => stamps < m.at);
       document.getElementById("nextMilestoneText").textContent = nextMilestone
-        ? (stamps >= nextMilestone.at
-            ? `Ready to claim: ${nextMilestone.label}`
-            : `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`)
-        : "All milestones claimed!";
+        ? `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`
+        : "All milestones unlocked!";
 
       const slotsGrid = document.getElementById("slotsGrid");
       slotsGrid.innerHTML = "";
@@ -330,30 +264,16 @@
       const milestonesList = document.getElementById("milestonesList");
       milestonesList.innerHTML = "";
       MILESTONES.forEach((m) => {
-        const isClaimed = claimedSlots.has(m.at);
         const unlocked = stamps >= m.at;
-        const pillClass = isClaimed ? "claimed" : (unlocked ? "unlocked" : "locked");
-        const pillText = isClaimed ? "Claimed" : (unlocked ? "Unlocked" : `${m.at - stamps} left`);
+        const pillClass = unlocked ? "unlocked" : "locked";
+        const pillText = unlocked ? "Unlocked" : `${m.at - stamps} left`;
 
         const row = document.createElement("div");
-        row.className = "milestone-item" + (unlocked ? " claimable" : "");
+        row.className = "milestone-item";
         row.innerHTML = `
           <span><strong>${m.at} stamps:</strong> ${m.label}</span>
           <span class="status-pill ${pillClass}">${pillText}</span>
         `;
-
-        if (unlocked) {
-          row.title = isClaimed ? "Click to unclaim in this preview" : "Click to mark as Claimed in this preview";
-          row.addEventListener("click", () => {
-            if (claimedSlots.has(m.at)) {
-              claimedSlots.delete(m.at);
-            } else {
-              claimedSlots.add(m.at);
-            }
-            saveClaimed(customerId, claimedSlots);
-            renderCard(customerId, record, sourceLabel, claimedSlots);
-          });
-        }
 
         milestonesList.appendChild(row);
       });
@@ -366,24 +286,27 @@
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
       const rawStampsParam = params.get("stamps");
-      const hasStampsParam = rawStampsParam !== null && rawStampsParam.trim() !== "" && !Number.isNaN(Number(rawStampsParam));
-      const urlStamps = hasStampsParam ? Math.max(0, Math.min(20, Number(rawStampsParam))) : null;
-
-      const urlClaimed = parseClaimedSlots(params.get("claimed") || params.get("claimed_slots"));
-      const savedClaimed = loadSavedClaimed(rawId);
+      const hasStampsParam =
+        rawStampsParam !== null &&
+        rawStampsParam.trim() !== "" &&
+        !Number.isNaN(Number(rawStampsParam));
+      const urlStamps = hasStampsParam
+        ? Math.max(0, Math.min(20, Number(rawStampsParam)))
+        : null;
 
       const sampleKey = Object.keys(SAMPLE_CUSTOMERS).find(
         (k) => k.toLowerCase() === rawId.toLowerCase()
       );
       const defaultRecord = sampleKey
         ? SAMPLE_CUSTOMERS[sampleKey]
-        : { name: `Customer (${rawId})`, stamps: 0, claimed: [] };
+        : { name: `Customer (${rawId})`, stamps: 0 };
 
-      const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(rawId)}&select=id,name,stamps&_t=${Date.now()}`;
+      const endpoint = `${SUPABASE_REST_URL}/customers?id=ilike.${encodeURIComponent(
+        rawId
+      )}&select=id,name,stamps&_t=${Date.now()}`;
 
       let record = defaultRecord;
       let sourceLabel = "Sample fallback";
-      let recordClaimed = parseClaimedSlots(defaultRecord.claimed);
 
       try {
         const response = await fetch(endpoint, {
@@ -402,7 +325,6 @@
         if (Array.isArray(rows) && rows.length > 0) {
           record = rows[0];
           sourceLabel = "Live Supabase";
-          recordClaimed = parseClaimedSlots(record.claimed_slots ?? record.claimed);
         } else {
           sourceLabel = "Not in table yet";
         }
@@ -410,17 +332,11 @@
         sourceLabel = "Sample fallback";
       }
 
-      // Only apply URL stamps when live Supabase data is not returned
       if (sourceLabel !== "Live Supabase" && urlStamps !== null) {
         record = { ...record, stamps: urlStamps };
       }
 
-      if (urlClaimed.size > 0) {
-        saveClaimed(rawId, urlClaimed);
-      }
-
-      const mergedClaimed = new Set([...urlClaimed, ...savedClaimed, ...recordClaimed]);
-      renderCard(rawId, record, sourceLabel, mergedClaimed);
+      renderCard(rawId, record, sourceLabel);
     }
 
     loadCustomer();
