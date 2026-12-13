@@ -247,33 +247,6 @@
       return null;
     }
 
-    function parseRewardsFromUrl(rawRewards) {
-      if (!rawRewards) return [];
-      return rawRewards
-        .split(",")
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map((entry) => {
-          const [slotPart, badgePart, ...titleParts] = entry.split(":");
-          const slot = Number(slotPart);
-          if (!Number.isInteger(slot) || slot < 1) return null;
-
-          let badgeText = "REWARD";
-          let title = `Slot ${slot} Reward`;
-
-          if (titleParts.length > 0) {
-            badgeText = (badgePart || "REWARD").trim();
-            title = titleParts.join(":").trim() || title;
-          } else if (badgePart) {
-            title = badgePart.trim();
-            badgeText = title;
-          }
-
-          return { slot, badgeText, title };
-        })
-        .filter(Boolean);
-    }
-
     async function fetchRewardsFromSupabase() {
       try {
         const endpoint = `${SUPABASE_REST_URL}/milestones?select=slot,badge_text,title&order=slot.asc`;
@@ -299,10 +272,9 @@
       }
     }
 
-    function resolveTotalSlots(record, globalSlots, urlOverride, rewards) {
+    function resolveTotalSlots(record, globalSlots, rewards) {
       const maxRewardSlot = rewards.reduce((max, r) => Math.max(max, r.slot), 0);
       const resolved =
-        toPositiveIntOrNull(urlOverride) ??
         toPositiveIntOrNull(record?.total_slots) ??
         toPositiveIntOrNull(record?.totalSlots) ??
         toPositiveIntOrNull(record?.max_slots) ??
@@ -315,8 +287,8 @@
       return Math.min(MAX_RENDER_SLOTS, Math.max(resolved, maxRewardSlot));
     }
 
-    function renderCard(customerId, record, sourceLabel, globalSlots, urlOverride, rewards) {
-      const totalSlots = resolveTotalSlots(record, globalSlots, urlOverride, rewards);
+    function renderCard(customerId, record, sourceLabel, globalSlots, rewards) {
+      const totalSlots = resolveTotalSlots(record, globalSlots, rewards);
       const stamps = Math.max(0, Math.min(totalSlots, Number(record.stamps) || 0));
       const remaining = totalSlots - stamps;
 
@@ -423,11 +395,6 @@
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
-      const rawSlotsParam = params.get("slots");
-      const urlOverride = rawSlotsParam !== null && rawSlotsParam.trim() !== ""
-        ? Number(rawSlotsParam)
-        : null;
-      const urlRewards = parseRewardsFromUrl(params.get("rewards"));
 
       let record = { name: `Customer (${rawId})`, stamps: 0, total_slots: null };
       let sourceLabel = "Fallback";
@@ -439,7 +406,7 @@
 
       const rewards = (dbRewards && dbRewards.length > 0)
         ? dbRewards
-        : (urlRewards.length > 0 ? urlRewards : DEFAULT_CSHARP_REWARDS);
+        : DEFAULT_CSHARP_REWARDS;
 
       try {
         let { response, bodyText } = await fetchCustomerRow(rawId, true);
@@ -465,7 +432,7 @@
         sourceLabel = "Fetch error";
       }
 
-      renderCard(rawId, record, sourceLabel, globalSlots, urlOverride, rewards);
+      renderCard(rawId, record, sourceLabel, globalSlots, rewards);
     }
 
     loadCustomer();
