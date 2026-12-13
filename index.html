@@ -407,4 +407,45 @@
         : DEFAULT_CSHARP_REWARDS;
 
       try {
-        let
+        let { response, bodyText } = await fetchCustomerRow(rawId, true);
+
+        if (!response.ok && response.status === 400 && bodyText.includes("total_slots")) {
+          ({ response, bodyText } = await fetchCustomerRow(rawId, false));
+        }
+
+        if (!response.ok) {
+          console.error("Supabase HTTP error:", response.status, bodyText);
+          sourceLabel = `HTTP ${response.status}`;
+        } else {
+          const rows = JSON.parse(bodyText);
+          if (Array.isArray(rows) && rows.length > 0) {
+            record = rows[0];
+            sourceLabel = "Live Supabase";
+          } else {
+            sourceLabel = "Not in table yet";
+          }
+        }
+      } catch (err) {
+        console.error("Supabase fetch failed:", err);
+        sourceLabel = "Fetch error";
+      }
+
+      renderCard(rawId, record, sourceLabel, globalSlots, rewards);
+    }
+
+    loadCustomer();
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        loadCustomer();
+      }
+    });
+
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadCustomer();
+      }
+    }, 5000);
+  </script>
+</body>
+</html>
