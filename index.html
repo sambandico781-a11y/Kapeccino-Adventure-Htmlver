@@ -272,9 +272,8 @@
       }
     }
 
-    function resolveTotalSlots(record, globalSlots, rewards) {
-      const maxRewardSlot = rewards.reduce((max, r) => Math.max(max, r.slot), 0);
-      const resolved =
+    function resolveTotalSlots(record, globalSlots) {
+      return (
         toPositiveIntOrNull(record?.total_slots) ??
         toPositiveIntOrNull(record?.totalSlots) ??
         toPositiveIntOrNull(record?.max_slots) ??
@@ -282,13 +281,12 @@
         toPositiveIntOrNull(record?.slot_count) ??
         toPositiveIntOrNull(record?.slotCount) ??
         toPositiveIntOrNull(globalSlots) ??
-        DEFAULT_TOTAL_SLOTS;
-
-      return Math.min(MAX_RENDER_SLOTS, Math.max(resolved, maxRewardSlot));
+        DEFAULT_TOTAL_SLOTS
+      );
     }
 
     function renderCard(customerId, record, sourceLabel, globalSlots, rewards) {
-      const totalSlots = resolveTotalSlots(record, globalSlots, rewards);
+      const totalSlots = resolveTotalSlots(record, globalSlots);
       const stamps = Math.max(0, Math.min(totalSlots, Number(record.stamps) || 0));
       const remaining = totalSlots - stamps;
 
@@ -412,7 +410,6 @@
         let { response, bodyText } = await fetchCustomerRow(rawId, true);
 
         if (!response.ok && response.status === 400 && bodyText.includes("total_slots")) {
-          console.warn("total_slots column not found on customers yet; falling back to default slots.");
           ({ response, bodyText } = await fetchCustomerRow(rawId, false));
         }
 
@@ -433,7 +430,6 @@
         sourceLabel = "Fetch error";
       }
 
-      console.log("Kapeccino debug:", { rawId, record, globalSlots, rewards });
       renderCard(rawId, record, sourceLabel, globalSlots, rewards);
     }
 
