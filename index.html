@@ -250,25 +250,31 @@
       return list;
     }
 
-    function resolveTotalSlots(record, urlOverride) {
-      const candidate =
-        urlOverride ??
-        record?.total_slots ??
-        record?.totalSlots ??
-        record?.max_slots ??
-        record?.maxSlots ??
-        record?.slot_count ??
-        record?.slotCount;
-
-      const parsed = Number(candidate);
+    function toPositiveIntOrNull(val) {
+      if (val === null || val === undefined || val === "") return null;
+      const parsed = Number(val);
       if (Number.isFinite(parsed) && parsed >= 1) {
         return Math.min(MAX_RENDER_SLOTS, Math.floor(parsed));
       }
-      return DEFAULT_TOTAL_SLOTS;
+      return null;
     }
 
-    function renderCard(customerId, record, sourceLabel, urlOverride) {
-      const totalSlots = resolveTotalSlots(record, urlOverride);
+    function resolveTotalSlots(record, globalSlots, urlOverride) {
+      return (
+        toPositiveIntOrNull(urlOverride) ??
+        toPositiveIntOrNull(record?.total_slots) ??
+        toPositiveIntOrNull(record?.totalSlots) ??
+        toPositiveIntOrNull(record?.max_slots) ??
+        toPositiveIntOrNull(record?.maxSlots) ??
+        toPositiveIntOrNull(record?.slot_count) ??
+        toPositiveIntOrNull(record?.slotCount) ??
+        toPositiveIntOrNull(globalSlots) ??
+        DEFAULT_TOTAL_SLOTS
+      );
+    }
+
+    function renderCard(customerId, record, sourceLabel, globalSlots, urlOverride) {
+      const totalSlots = resolveTotalSlots(record, globalSlots, urlOverride);
       const stamps = Math.max(0, Math.min(totalSlots, Number(record.stamps) || 0));
       const milestones = buildMilestones(totalSlots);
       const milestoneSet = new Set(milestones.map((m) => m.at));
@@ -343,6 +349,24 @@
       return { response, bodyText };
     }
 
+    async function fetchGlobalSlots() {
+      try {
+        const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.global_config&select=total_slots`;
+        const response = await fetch(endpoint, {
+          cache: "no-store",
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+          }
+        });
+        if (!response.ok) return null;
+        const rows = await response.json();
+        return Array.isArray(rows) && rows.length > 0 ? rows[0]?.total_slots ?? null : null;
+      } catch {
+        return null;
+      }
+    }
+
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
@@ -351,8 +375,9 @@
         ? Number(rawSlotsParam)
         : null;
 
-      let record = { name: `Customer (${rawId})`, stamps: 0, total_slots: DEFAULT_TOTAL_SLOTS };
+      let record = { name: `Customer (${rawId})`, stamps: 0, total_slots: null };
       let sourceLabel = "Fallback";
+      const globalSlots = await fetchGlobalSlots();
 
       try {
         let { response, bodyText } = await fetchCustomerRow(rawId, true);
@@ -378,7 +403,7 @@
         sourceLabel = "Fetch error";
       }
 
-      renderCard(rawId, record, sourceLabel, urlOverride);
+      renderCard(rawId, record, sourceLabel, globalSlots, urlOverride);
     }
 
     loadCustomer();
