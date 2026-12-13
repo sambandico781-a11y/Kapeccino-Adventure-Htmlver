@@ -33,7 +33,7 @@
     }
 
     .container {
-      max-width: 480px;
+      max-width: 520px;
       margin: 0 auto;
     }
 
@@ -107,9 +107,12 @@
 
     .slots {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
       gap: 8px;
       margin-bottom: 18px;
+      max-height: 420px;
+      overflow-y: auto;
+      padding-right: 2px;
     }
 
     .slot {
@@ -148,6 +151,8 @@
     .milestones {
       border-top: 1px solid var(--border);
       padding-top: 14px;
+      max-height: 220px;
+      overflow-y: auto;
     }
 
     .milestone-item {
@@ -221,38 +226,33 @@
     const SUPABASE_REST_URL = "https://jkctezlaiqcwaasjrxcb.supabase.co/rest/v1";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mg6eW5bU3F-hQAR9Y2hNUA_9gkwu8Ix";
     const DEFAULT_TOTAL_SLOTS = 30;
+    const MAX_RENDER_SLOTS = 9999;
 
-    const BASE_MILESTONES = [
-      { at: 5, label: "Free Pastry Add-On" },
-      { at: 10, label: "Signature Latte Upgrade" },
-      { at: 15, label: "Caramel Cold Brew Treat" },
-      { at: 20, label: "Adventure Drink + Merch" },
-      { at: 25, label: "Specialty Drink + Pastry" },
-      { at: 30, label: "Grand Adventure VIP Reward" }
-    ];
+    function buildMilestones(totalSlots) {
+      const step = totalSlots > 100 ? 10 : 5;
+      const list = [];
 
-    function getMilestonesForSlots(totalSlots) {
-      if (totalSlots === 30) {
-        return BASE_MILESTONES;
+      for (let at = step; at <= totalSlots; at += step) {
+        const isFinal = at === totalSlots;
+        list.push({
+          at,
+          label: isFinal ? `Grand Adventure Reward (${totalSlots} Stamps)` : `Milestone Treat (${at} Stamps)`
+        });
       }
 
-      const scale = totalSlots / 30;
-      const seen = new Set();
-      return BASE_MILESTONES
-        .map((m) => ({
-          at: Math.max(1, Math.min(totalSlots, Math.round(m.at * scale))),
-          label: m.label
-        }))
-        .filter((m) => {
-          if (seen.has(m.at)) return false;
-          seen.add(m.at);
-          return true;
-        })
-        .sort((a, b) => a.at - b.at);
+      if (list.length === 0 || list[list.length - 1].at !== totalSlots) {
+        list.push({
+          at: totalSlots,
+          label: `Grand Adventure Reward (${totalSlots} Stamps)`
+        });
+      }
+
+      return list;
     }
 
-    function resolveTotalSlots(record) {
+    function resolveTotalSlots(record, urlOverride) {
       const candidate =
+        urlOverride ??
         record?.total_slots ??
         record?.totalSlots ??
         record?.max_slots ??
@@ -261,16 +261,17 @@
         record?.slotCount;
 
       const parsed = Number(candidate);
-      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 1000) {
-        return Math.floor(parsed);
+      if (Number.isFinite(parsed) && parsed >= 1) {
+        return Math.min(MAX_RENDER_SLOTS, Math.floor(parsed));
       }
       return DEFAULT_TOTAL_SLOTS;
     }
 
-    function renderCard(customerId, record, sourceLabel) {
-      const totalSlots = resolveTotalSlots(record);
+    function renderCard(customerId, record, sourceLabel, urlOverride) {
+      const totalSlots = resolveTotalSlots(record, urlOverride);
       const stamps = Math.max(0, Math.min(totalSlots, Number(record.stamps) || 0));
-      const milestones = getMilestonesForSlots(totalSlots);
+      const milestones = buildMilestones(totalSlots);
+      const milestoneSet = new Set(milestones.map((m) => m.at));
 
       document.getElementById("customerName").textContent = record.name;
       document.getElementById("customerIdLine").textContent = `Member ID: ${customerId}`;
@@ -279,14 +280,15 @@
 
       const nextMilestone = milestones.find((m) => stamps < m.at);
       document.getElementById("nextMilestoneText").textContent = nextMilestone
-        ? `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`
+        ? `Next: ${nextMilestone.label}`
         : "All milestones unlocked!";
 
       const slotsGrid = document.getElementById("slotsGrid");
-      slotsGrid.innerHTML = "";
+      const fragment = document.createDocumentFragment();
+
       for (let i = 1; i <= totalSlots; i++) {
         const slot = document.createElement("div");
-        const isMilestone = i % 5 === 0 || milestones.some((m) => m.at === i);
+        const isMilestone = milestoneSet.has(i);
         const isEarned = i <= stamps;
 
         slot.className =
@@ -294,8 +296,11 @@
         slot.innerHTML = isMilestone
           ? `<span>${i}</span><span class="tag">Reward</span>`
           : `<span>${i}</span>`;
-        slotsGrid.appendChild(slot);
+        fragment.appendChild(slot);
       }
+
+      slotsGrid.innerHTML = "";
+      slotsGrid.appendChild(fragment);
 
       const milestonesList = document.getElementById("milestonesList");
       milestonesList.innerHTML = "";
@@ -341,6 +346,10 @@
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
+      const rawSlotsParam = params.get("slots");
+      const urlOverride = rawSlotsParam !== null && rawSlotsParam.trim() !== ""
+        ? Number(rawSlotsParam)
+        : null;
 
       let record = { name: `Customer (${rawId})`, stamps: 0, total_slots: DEFAULT_TOTAL_SLOTS };
       let sourceLabel = "Fallback";
@@ -348,7 +357,6 @@
       try {
         let { response, bodyText } = await fetchCustomerRow(rawId, true);
 
-        // If total_slots column hasn't been added to the table yet, retry with base columns
         if (!response.ok && response.status === 400 && bodyText.includes("total_slots")) {
           ({ response, bodyText } = await fetchCustomerRow(rawId, false));
         }
@@ -370,7 +378,7 @@
         sourceLabel = "Fetch error";
       }
 
-      renderCard(rawId, record, sourceLabel);
+      renderCard(rawId, record, sourceLabel, urlOverride);
     }
 
     loadCustomer();
