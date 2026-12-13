@@ -107,16 +107,13 @@
 
     .slots {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 8px;
       margin-bottom: 18px;
-      max-height: 460px;
-      overflow-y: auto;
-      padding-right: 2px;
     }
 
     .slot {
-      aspect-ratio: 1 / 1;
+      min-height: 54px;
       border-radius: 12px;
       border: 1.5px solid var(--border);
       background: var(--slot-bg);
@@ -127,8 +124,9 @@
       font-weight: 700;
       font-size: 13px;
       color: var(--espresso-soft);
-      padding: 4px;
+      padding: 6px 4px;
       text-align: center;
+      min-width: 0;
     }
 
     .slot.earned {
