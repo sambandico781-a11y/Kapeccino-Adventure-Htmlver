@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kapeccino's Adventure — Milestone Card</title>
+  <title>Kapeccino's Adventure — Stamp Card</title>
   <style>
     :root {
       --cream: #FBF5EC;
@@ -89,9 +89,9 @@
       color: var(--espresso);
     }
 
-    .next-reward {
+    .stamp-status {
       font-size: 12px;
-      color: var(--caramel-dark);
+      color: var(--espresso-soft);
       font-weight: 700;
       text-align: right;
     }
@@ -107,10 +107,10 @@
 
     .slots {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
       gap: 8px;
       margin-bottom: 18px;
-      max-height: 420px;
+      max-height: 460px;
       overflow-y: auto;
       padding-right: 2px;
     }
@@ -125,8 +125,10 @@
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 13px;
+      font-size: 14px;
       color: var(--espresso-soft);
+      padding: 4px;
+      text-align: center;
     }
 
     .slot.earned {
@@ -135,52 +137,55 @@
       color: var(--earned-text);
     }
 
-    .slot.milestone {
+    .slot.reward-slot {
       border-color: var(--caramel);
       box-shadow: inset 0 0 0 1px var(--caramel);
     }
 
-    .slot .tag {
+    .slot .reward-tag {
       font-size: 9px;
+      line-height: 1.15;
+      margin-top: 3px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
-      margin-top: 2px;
-      opacity: 0.85;
     }
 
-    .milestones {
+    .rewards-list {
       border-top: 1px solid var(--border);
       padding-top: 14px;
-      max-height: 220px;
-      overflow-y: auto;
     }
 
-    .milestone-item {
+    .reward-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding: 8px 0;
       font-size: 13px;
       border-bottom: 1px dashed var(--border);
+      gap: 8px;
     }
 
-    .milestone-item:last-child {
+    .reward-row:last-child {
       border-bottom: none;
     }
 
-    .status-pill {
+    .pill {
       font-size: 11px;
       font-weight: 700;
       padding: 3px 8px;
       border-radius: 999px;
+      white-space: nowrap;
     }
 
-    .unlocked {
+    .pill.unlocked {
       background: #FDF1E2;
       color: var(--caramel-dark);
     }
 
-    .locked {
+    .pill.locked {
       background: var(--slot-bg);
       color: var(--espresso-soft);
     }
@@ -196,7 +201,7 @@
 <body>
   <div class="container">
     <div class="card">
-      <div class="badge">Read-Only Milestone Pass</div>
+      <div class="badge">Read-Only Stamp Pass</div>
       <h1 id="customerName">Loading Card...</h1>
       <div class="customer-meta" id="customerIdLine">ID: —</div>
 
@@ -205,19 +210,19 @@
           <div class="stamp-count" id="stampSummary">0 / 30 Stamps</div>
           <div style="font-size: 12px; color: var(--espresso-soft);">Kapeccino's Adventure</div>
         </div>
-        <div class="next-reward" id="nextMilestoneText">Checking milestones...</div>
+        <div class="stamp-status" id="stampStatusText">0 remaining</div>
       </div>
 
-      <div class="grid-title" id="gridTitle">30-Stamp Adventure Grid</div>
+      <div class="grid-title" id="gridTitle">30-Stamp Card Grid</div>
       <div class="slots" id="slotsGrid"></div>
 
-      <div class="milestones">
+      <div class="rewards-list" id="rewardsSection">
         <div class="grid-title">Milestone Rewards</div>
-        <div id="milestonesList"></div>
+        <div id="rewardsList"></div>
       </div>
 
       <div class="footer-note" id="footerNote">
-        View-only customer pass • Stamps and rewards are managed at the counter.
+        View-only customer pass • Stamps are managed at the counter.
       </div>
     </div>
   </div>
@@ -228,27 +233,10 @@
     const DEFAULT_TOTAL_SLOTS = 30;
     const MAX_RENDER_SLOTS = 9999;
 
-    function buildMilestones(totalSlots) {
-      const step = totalSlots > 100 ? 10 : 5;
-      const list = [];
-
-      for (let at = step; at <= totalSlots; at += step) {
-        const isFinal = at === totalSlots;
-        list.push({
-          at,
-          label: isFinal ? `Grand Adventure Reward (${totalSlots} Stamps)` : `Milestone Treat (${at} Stamps)`
-        });
-      }
-
-      if (list.length === 0 || list[list.length - 1].at !== totalSlots) {
-        list.push({
-          at: totalSlots,
-          label: `Grand Adventure Reward (${totalSlots} Stamps)`
-        });
-      }
-
-      return list;
-    }
+    const DEFAULT_CSHARP_REWARDS = [
+      { slot: 8, badgeText: "COOKIE", title: "Butter Cookie Treats" },
+      { slot: 10, badgeText: "FREE DRINK!", title: "Free Signature Drink" }
+    ];
 
     function toPositiveIntOrNull(val) {
       if (val === null || val === undefined || val === "") return null;
@@ -259,8 +247,61 @@
       return null;
     }
 
-    function resolveTotalSlots(record, globalSlots, urlOverride) {
-      return (
+    function parseRewardsFromUrl(rawRewards) {
+      if (!rawRewards) return [];
+      return rawRewards
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((entry) => {
+          const [slotPart, badgePart, ...titleParts] = entry.split(":");
+          const slot = Number(slotPart);
+          if (!Number.isInteger(slot) || slot < 1) return null;
+
+          let badgeText = "REWARD";
+          let title = `Slot ${slot} Reward`;
+
+          if (titleParts.length > 0) {
+            badgeText = (badgePart || "REWARD").trim();
+            title = titleParts.join(":").trim() || title;
+          } else if (badgePart) {
+            title = badgePart.trim();
+            badgeText = title;
+          }
+
+          return { slot, badgeText, title };
+        })
+        .filter(Boolean);
+    }
+
+    async function fetchRewardsFromSupabase() {
+      try {
+        const endpoint = `${SUPABASE_REST_URL}/milestones?select=slot,badge_text,title&order=slot.asc`;
+        const response = await fetch(endpoint, {
+          cache: "no-store",
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+          }
+        });
+        if (!response.ok) return null;
+        const rows = await response.json();
+        if (!Array.isArray(rows) || rows.length === 0) return null;
+        return rows
+          .map((r) => ({
+            slot: Number(r.slot),
+            badgeText: (r.badge_text || "REWARD").trim(),
+            title: (r.title || `Slot ${r.slot} Reward`).trim()
+          }))
+          .filter((r) => Number.isInteger(r.slot) && r.slot >= 1);
+      } catch {
+        return null;
+      }
+    }
+
+    function resolveTotalSlots(record, globalSlots, urlOverride, rewards) {
+      const maxRewardSlot = rewards.reduce((max, r) => Math.max(max, r.slot), 0);
+      const resolved =
         toPositiveIntOrNull(urlOverride) ??
         toPositiveIntOrNull(record?.total_slots) ??
         toPositiveIntOrNull(record?.totalSlots) ??
@@ -269,64 +310,76 @@
         toPositiveIntOrNull(record?.slot_count) ??
         toPositiveIntOrNull(record?.slotCount) ??
         toPositiveIntOrNull(globalSlots) ??
-        DEFAULT_TOTAL_SLOTS
-      );
+        DEFAULT_TOTAL_SLOTS;
+
+      return Math.min(MAX_RENDER_SLOTS, Math.max(resolved, maxRewardSlot));
     }
 
-    function renderCard(customerId, record, sourceLabel, globalSlots, urlOverride) {
-      const totalSlots = resolveTotalSlots(record, globalSlots, urlOverride);
+    function renderCard(customerId, record, sourceLabel, globalSlots, urlOverride, rewards) {
+      const totalSlots = resolveTotalSlots(record, globalSlots, urlOverride, rewards);
       const stamps = Math.max(0, Math.min(totalSlots, Number(record.stamps) || 0));
-      const milestones = buildMilestones(totalSlots);
-      const milestoneSet = new Set(milestones.map((m) => m.at));
+      const remaining = totalSlots - stamps;
+
+      const rewardBySlot = new Map();
+      for (const r of rewards) {
+        if (r.slot <= totalSlots && !rewardBySlot.has(r.slot)) {
+          rewardBySlot.set(r.slot, r);
+        }
+      }
 
       document.getElementById("customerName").textContent = record.name;
       document.getElementById("customerIdLine").textContent = `Member ID: ${customerId}`;
       document.getElementById("stampSummary").textContent = `${stamps} / ${totalSlots} Stamps`;
-      document.getElementById("gridTitle").textContent = `${totalSlots}-Stamp Adventure Grid`;
-
-      const nextMilestone = milestones.find((m) => stamps < m.at);
-      document.getElementById("nextMilestoneText").textContent = nextMilestone
-        ? `Next: ${nextMilestone.label}`
-        : "All milestones unlocked!";
+      document.getElementById("gridTitle").textContent = `${totalSlots}-Stamp Card Grid`;
+      document.getElementById("stampStatusText").textContent =
+        remaining === 0 ? "Card complete!" : `${remaining} left`;
 
       const slotsGrid = document.getElementById("slotsGrid");
       const fragment = document.createDocumentFragment();
 
       for (let i = 1; i <= totalSlots; i++) {
         const slot = document.createElement("div");
-        const isMilestone = milestoneSet.has(i);
         const isEarned = i <= stamps;
+        const reward = rewardBySlot.get(i);
 
         slot.className =
-          "slot" + (isEarned ? " earned" : "") + (isMilestone ? " milestone" : "");
-        slot.innerHTML = isMilestone
-          ? `<span>${i}</span><span class="tag">Reward</span>`
-          : `<span>${i}</span>`;
+          "slot" + (isEarned ? " earned" : "") + (reward ? " reward-slot" : "");
+
+        if (reward) {
+          slot.innerHTML = `<span>${i}</span><span class="reward-tag" title="${reward.title}">${reward.badgeText}</span>`;
+        } else {
+          slot.textContent = String(i);
+        }
+
         fragment.appendChild(slot);
       }
 
       slotsGrid.innerHTML = "";
       slotsGrid.appendChild(fragment);
 
-      const milestonesList = document.getElementById("milestonesList");
-      milestonesList.innerHTML = "";
-      milestones.forEach((m) => {
-        const unlocked = stamps >= m.at;
-        const pillClass = unlocked ? "unlocked" : "locked";
-        const pillText = unlocked ? "Unlocked" : `${m.at - stamps} left`;
+      const rewardsList = document.getElementById("rewardsList");
+      const rewardsSection = document.getElementById("rewardsSection");
+      const activeRewards = Array.from(rewardBySlot.values()).sort((a, b) => a.slot - b.slot);
 
-        const row = document.createElement("div");
-        row.className = "milestone-item";
-        row.innerHTML = `
-          <span><strong>${m.at} stamps:</strong> ${m.label}</span>
-          <span class="status-pill ${pillClass}">${pillText}</span>
-        `;
-
-        milestonesList.appendChild(row);
-      });
+      rewardsList.innerHTML = "";
+      if (activeRewards.length === 0) {
+        rewardsSection.style.display = "none";
+      } else {
+        rewardsSection.style.display = "block";
+        for (const r of activeRewards) {
+          const unlocked = stamps >= r.slot;
+          const row = document.createElement("div");
+          row.className = "reward-row";
+          row.innerHTML = `
+            <span><strong>Slot ${r.slot} (${r.badgeText}):</strong> ${r.title}</span>
+            <span class="pill ${unlocked ? "unlocked" : "locked"}">${unlocked ? "Unlocked" : `${r.slot - stamps} left`}</span>
+          `;
+          rewardsList.appendChild(row);
+        }
+      }
 
       document.getElementById("footerNote").textContent =
-        `View-only customer pass (${sourceLabel}) • Stamps and rewards are managed at the counter.`;
+        `View-only customer pass (${sourceLabel}) • Stamps are managed at the counter.`;
     }
 
     async function fetchCustomerRow(rawId, includeTotalSlots) {
@@ -374,10 +427,19 @@
       const urlOverride = rawSlotsParam !== null && rawSlotsParam.trim() !== ""
         ? Number(rawSlotsParam)
         : null;
+      const urlRewards = parseRewardsFromUrl(params.get("rewards"));
 
       let record = { name: `Customer (${rawId})`, stamps: 0, total_slots: null };
       let sourceLabel = "Fallback";
-      const globalSlots = await fetchGlobalSlots();
+
+      const [globalSlots, dbRewards] = await Promise.all([
+        fetchGlobalSlots(),
+        fetchRewardsFromSupabase()
+      ]);
+
+      const rewards = (dbRewards && dbRewards.length > 0)
+        ? dbRewards
+        : (urlRewards.length > 0 ? urlRewards : DEFAULT_CSHARP_REWARDS);
 
       try {
         let { response, bodyText } = await fetchCustomerRow(rawId, true);
@@ -403,7 +465,7 @@
         sourceLabel = "Fetch error";
       }
 
-      renderCard(rawId, record, sourceLabel, globalSlots, urlOverride);
+      renderCard(rawId, record, sourceLabel, globalSlots, urlOverride, rewards);
     }
 
     loadCustomer();
