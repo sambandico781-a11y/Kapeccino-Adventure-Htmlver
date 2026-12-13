@@ -412,6 +412,7 @@
         let { response, bodyText } = await fetchCustomerRow(rawId, true);
 
         if (!response.ok && response.status === 400 && bodyText.includes("total_slots")) {
+          console.warn("total_slots column not found on customers yet; falling back to default slots.");
           ({ response, bodyText } = await fetchCustomerRow(rawId, false));
         }
 
@@ -432,6 +433,7 @@
         sourceLabel = "Fetch error";
       }
 
+      console.log("Kapeccino debug:", { rawId, record, globalSlots, rewards });
       renderCard(rawId, record, sourceLabel, globalSlots, rewards);
     }
 
