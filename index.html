@@ -107,7 +107,7 @@
 
     .slots {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+      grid-template-columns: repeat(5, 1fr);
       gap: 8px;
       margin-bottom: 18px;
       max-height: 460px;
@@ -125,7 +125,7 @@
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 14px;
+      font-size: 13px;
       color: var(--espresso-soft);
       padding: 4px;
       text-align: center;
@@ -143,7 +143,7 @@
     }
 
     .slot .reward-tag {
-      font-size: 9px;
+      font-size: 8px;
       line-height: 1.15;
       margin-top: 3px;
       max-width: 100%;
@@ -407,45 +407,4 @@
         : DEFAULT_CSHARP_REWARDS;
 
       try {
-        let { response, bodyText } = await fetchCustomerRow(rawId, true);
-
-        if (!response.ok && response.status === 400 && bodyText.includes("total_slots")) {
-          ({ response, bodyText } = await fetchCustomerRow(rawId, false));
-        }
-
-        if (!response.ok) {
-          console.error("Supabase HTTP error:", response.status, bodyText);
-          sourceLabel = `HTTP ${response.status}`;
-        } else {
-          const rows = JSON.parse(bodyText);
-          if (Array.isArray(rows) && rows.length > 0) {
-            record = rows[0];
-            sourceLabel = "Live Supabase";
-          } else {
-            sourceLabel = "Not in table yet";
-          }
-        }
-      } catch (err) {
-        console.error("Supabase fetch failed:", err);
-        sourceLabel = "Fetch error";
-      }
-
-      renderCard(rawId, record, sourceLabel, globalSlots, rewards);
-    }
-
-    loadCustomer();
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        loadCustomer();
-      }
-    });
-
-    setInterval(() => {
-      if (document.visibilityState === "visible") {
-        loadCustomer();
-      }
-    }, 5000);
-  </script>
-</body>
-</html>
+        let
