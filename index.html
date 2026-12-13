@@ -33,7 +33,7 @@
     }
 
     .container {
-      max-width: 440px;
+      max-width: 480px;
       margin: 0 auto;
     }
 
@@ -197,13 +197,13 @@
 
       <div class="summary-box">
         <div>
-          <div class="stamp-count" id="stampSummary">0 / 20 Stamps</div>
+          <div class="stamp-count" id="stampSummary">0 / 30 Stamps</div>
           <div style="font-size: 12px; color: var(--espresso-soft);">Kapeccino's Adventure</div>
         </div>
         <div class="next-reward" id="nextMilestoneText">Checking milestones...</div>
       </div>
 
-      <div class="grid-title">20-Stamp Adventure Grid</div>
+      <div class="grid-title" id="gridTitle">30-Stamp Adventure Grid</div>
       <div class="slots" id="slotsGrid"></div>
 
       <div class="milestones">
@@ -220,31 +220,73 @@
   <script>
     const SUPABASE_REST_URL = "https://jkctezlaiqcwaasjrxcb.supabase.co/rest/v1";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mg6eW5bU3F-hQAR9Y2hNUA_9gkwu8Ix";
+    const DEFAULT_TOTAL_SLOTS = 30;
 
-    const MILESTONES = [
+    const BASE_MILESTONES = [
       { at: 5, label: "Free Pastry Add-On" },
       { at: 10, label: "Signature Latte Upgrade" },
       { at: 15, label: "Caramel Cold Brew Treat" },
-      { at: 20, label: "Grand Adventure Drink + Merch" }
+      { at: 20, label: "Adventure Drink + Merch" },
+      { at: 25, label: "Specialty Drink + Pastry" },
+      { at: 30, label: "Grand Adventure VIP Reward" }
     ];
 
+    function getMilestonesForSlots(totalSlots) {
+      if (totalSlots === 30) {
+        return BASE_MILESTONES;
+      }
+
+      const scale = totalSlots / 30;
+      const seen = new Set();
+      return BASE_MILESTONES
+        .map((m) => ({
+          at: Math.max(1, Math.min(totalSlots, Math.round(m.at * scale))),
+          label: m.label
+        }))
+        .filter((m) => {
+          if (seen.has(m.at)) return false;
+          seen.add(m.at);
+          return true;
+        })
+        .sort((a, b) => a.at - b.at);
+    }
+
+    function resolveTotalSlots(record) {
+      const candidate =
+        record?.total_slots ??
+        record?.totalSlots ??
+        record?.max_slots ??
+        record?.maxSlots ??
+        record?.slot_count ??
+        record?.slotCount;
+
+      const parsed = Number(candidate);
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 1000) {
+        return Math.floor(parsed);
+      }
+      return DEFAULT_TOTAL_SLOTS;
+    }
+
     function renderCard(customerId, record, sourceLabel) {
-      const stamps = Math.max(0, Math.min(20, Number(record.stamps) || 0));
+      const totalSlots = resolveTotalSlots(record);
+      const stamps = Math.max(0, Math.min(totalSlots, Number(record.stamps) || 0));
+      const milestones = getMilestonesForSlots(totalSlots);
 
       document.getElementById("customerName").textContent = record.name;
       document.getElementById("customerIdLine").textContent = `Member ID: ${customerId}`;
-      document.getElementById("stampSummary").textContent = `${stamps} / 20 Stamps`;
+      document.getElementById("stampSummary").textContent = `${stamps} / ${totalSlots} Stamps`;
+      document.getElementById("gridTitle").textContent = `${totalSlots}-Stamp Adventure Grid`;
 
-      const nextMilestone = MILESTONES.find((m) => stamps < m.at);
+      const nextMilestone = milestones.find((m) => stamps < m.at);
       document.getElementById("nextMilestoneText").textContent = nextMilestone
         ? `Next: ${nextMilestone.label} (${nextMilestone.at} stamps)`
         : "All milestones unlocked!";
 
       const slotsGrid = document.getElementById("slotsGrid");
       slotsGrid.innerHTML = "";
-      for (let i = 1; i <= 20; i++) {
+      for (let i = 1; i <= totalSlots; i++) {
         const slot = document.createElement("div");
-        const isMilestone = i % 5 === 0;
+        const isMilestone = i % 5 === 0 || milestones.some((m) => m.at === i);
         const isEarned = i <= stamps;
 
         slot.className =
@@ -257,7 +299,7 @@
 
       const milestonesList = document.getElementById("milestonesList");
       milestonesList.innerHTML = "";
-      MILESTONES.forEach((m) => {
+      milestones.forEach((m) => {
         const unlocked = stamps >= m.at;
         const pillClass = unlocked ? "unlocked" : "locked";
         const pillText = unlocked ? "Unlocked" : `${m.at - stamps} left`;
@@ -276,27 +318,41 @@
         `View-only customer pass (${sourceLabel}) • Stamps and rewards are managed at the counter.`;
     }
 
+    async function fetchCustomerRow(rawId, includeTotalSlots) {
+      const columns = includeTotalSlots
+        ? "id,name,stamps,total_slots"
+        : "id,name,stamps";
+      const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(
+        rawId
+      )}&select=${columns}`;
+
+      const response = await fetch(endpoint, {
+        cache: "no-store",
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      });
+
+      const bodyText = await response.text();
+      return { response, bodyText };
+    }
+
     async function loadCustomer() {
       const params = new URLSearchParams(window.location.search);
       const rawId = (params.get("id") || "maya").trim();
 
-      const endpoint = `${SUPABASE_REST_URL}/customers?id=eq.${encodeURIComponent(
-        rawId
-      )}&select=id,name,stamps`;
-
-      let record = { name: `Customer (${rawId})`, stamps: 0 };
+      let record = { name: `Customer (${rawId})`, stamps: 0, total_slots: DEFAULT_TOTAL_SLOTS };
       let sourceLabel = "Fallback";
 
       try {
-        const response = await fetch(endpoint, {
-          cache: "no-store",
-          headers: {
-            apikey: SUPABASE_PUBLISHABLE_KEY,
-            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
-          }
-        });
+        let { response, bodyText } = await fetchCustomerRow(rawId, true);
 
-        const bodyText = await response.text();
+        // If total_slots column hasn't been added to the table yet, retry with base columns
+        if (!response.ok && response.status === 400 && bodyText.includes("total_slots")) {
+          ({ response, bodyText } = await fetchCustomerRow(rawId, false));
+        }
+
         if (!response.ok) {
           console.error("Supabase HTTP error:", response.status, bodyText);
           sourceLabel = `HTTP ${response.status}`;
